@@ -55,6 +55,7 @@ fun FeedScreen(
     onLogin: () -> Unit,
     onDeepFetch: (handle: String) -> Unit,
     onShowReplies: (Post) -> Unit,
+    onOpenMedia: (Post, Int) -> Unit,
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val posts by vm.posts.collectAsStateWithLifecycle()
@@ -142,7 +143,7 @@ fun FeedScreen(
                         )
                     }
                 }
-                items(visible, key = { it.id }) { post -> PostCard(post, onShowReplies = onShowReplies) }
+                items(visible, key = { it.id }) { post -> PostCard(post, onShowReplies = onShowReplies, onOpenMedia = onOpenMedia) }
                 item(key = "more") {
                     LoadMoreFooter(
                         handle = filter ?: accounts.singleOrNull()?.handle,

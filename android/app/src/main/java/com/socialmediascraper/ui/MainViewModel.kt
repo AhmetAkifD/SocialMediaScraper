@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.socialmediascraper.data.AddAccountResult
 import com.socialmediascraper.data.AppSettings
+import com.socialmediascraper.data.Post
 import com.socialmediascraper.data.Repository
 import com.socialmediascraper.scraper.DeepResult
 import com.socialmediascraper.scraper.XSession
@@ -22,6 +23,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val posts = repo.posts
     val settings = repo.settings
     val xLoggedIn = XSession.loggedIn
+
+    /** Medya görüntüleyicide açık olan gönderi ve medya sırası. */
+    data class MediaViewerState(val post: Post, val index: Int)
+
+    private val _mediaViewer = MutableStateFlow<MediaViewerState?>(null)
+    val mediaViewer = _mediaViewer.asStateFlow()
+
+    fun openMedia(post: Post, index: Int) {
+        _mediaViewer.value = MediaViewerState(post, index)
+    }
 
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()

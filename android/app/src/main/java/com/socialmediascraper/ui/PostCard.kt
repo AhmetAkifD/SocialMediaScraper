@@ -68,6 +68,8 @@ fun PostCard(
     showReplyTo: Boolean = false,
     /** Verilirse yanıt sayısına dokununca gönderiye gelen yanıtlar açılır. */
     onShowReplies: ((Post) -> Unit)? = null,
+    /** Verilirse medyaya dokununca uygulama içi görüntüleyici açılır (yoksa tarayıcı). */
+    onOpenMedia: ((Post, Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     Column(
@@ -113,7 +115,10 @@ fun PostCard(
                 }
                 if (post.media.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    MediaGrid(post.media, onClick = { m -> openUrl(context, m.videoUrl ?: m.imageUrl.toLargeImage()) })
+                    MediaGrid(post.media, onClick = { index ->
+                        if (onOpenMedia != null) onOpenMedia(post, index)
+                        else post.media[index].let { m -> openUrl(context, m.videoUrl ?: m.imageUrl.toLargeImage()) }
+                    })
                 }
                 post.quoted?.let {
                     Spacer(Modifier.height(8.dp))
@@ -152,7 +157,7 @@ fun Avatar(url: String?, name: String, size: Int = 40) {
 }
 
 @Composable
-private fun MediaGrid(media: List<Media>, onClick: (Media) -> Unit) {
+private fun MediaGrid(media: List<Media>, onClick: (index: Int) -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     val items = media.take(4)
     Column(
@@ -165,11 +170,13 @@ private fun MediaGrid(media: List<Media>, onClick: (Media) -> Unit) {
         if (items.size == 1) {
             val m = items[0]
             val ratio = if (m.width > 0 && m.height > 0) (m.width.toFloat() / m.height).coerceIn(0.75f, 1.9f) else 16f / 9f
-            MediaTile(m, Modifier.fillMaxWidth().aspectRatio(ratio), onClick)
+            MediaTile(m, Modifier.fillMaxWidth().aspectRatio(ratio)) { onClick(0) }
         } else {
-            items.chunked(2).forEach { row ->
+            items.withIndex().chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    row.forEach { m -> MediaTile(m, Modifier.weight(1f).aspectRatio(if (items.size == 2) 0.9f else 1.6f), onClick) }
+                    row.forEach { (i, m) ->
+                        MediaTile(m, Modifier.weight(1f).aspectRatio(if (items.size == 2) 0.9f else 1.6f)) { onClick(i) }
+                    }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
@@ -178,8 +185,8 @@ private fun MediaGrid(media: List<Media>, onClick: (Media) -> Unit) {
 }
 
 @Composable
-private fun MediaTile(media: Media, modifier: Modifier, onClick: (Media) -> Unit) {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick(media) }, contentAlignment = Alignment.Center) {
+private fun MediaTile(media: Media, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         AsyncImage(
             model = media.imageUrl.toMediumImage(),
             contentDescription = null,
@@ -245,7 +252,7 @@ private fun PostActions(post: Post, context: Context, onShowReplies: ((Post) -> 
         post.viewCount?.let { Stat(Icons.Outlined.BarChart, it) }
         Spacer(Modifier.weight(1f))
         SmallIconButton(Icons.Outlined.ContentCopy, "Metni kopyala") { copyText(context, post.text) }
-        SmallIconButton(Icons.Outlined.Share, "Paylaş") { share(context, post.url) }
+        SmallIconButton(Icons.Outlined.Share, "Paylaş") { sharePost(context, post.url) }
         SmallIconButton(Icons.AutoMirrored.Outlined.OpenInNew, "X'te aç") { openUrl(context, post.url) }
     }
 }
@@ -306,7 +313,7 @@ fun openUrl(context: Context, url: String) {
     }
 }
 
-private fun share(context: Context, url: String) {
+fun sharePost(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
     context.startActivity(Intent.createChooser(intent, "Paylaş").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

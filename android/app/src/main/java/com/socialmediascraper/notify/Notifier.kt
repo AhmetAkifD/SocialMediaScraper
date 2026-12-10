@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -38,10 +37,11 @@ object Notifier {
         val nm = NotificationManagerCompat.from(context)
 
         posts.take(MAX_INDIVIDUAL).forEach { post ->
+            // Gönderi tarayıcıda değil, uygulamanın kendi gönderi ekranında açılır.
             val openPost = PendingIntent.getActivity(
                 context,
                 post.id.hashCode(),
-                Intent(Intent.ACTION_VIEW, Uri.parse(post.url)),
+                MainActivity.openPostIntent(context, post.id),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)

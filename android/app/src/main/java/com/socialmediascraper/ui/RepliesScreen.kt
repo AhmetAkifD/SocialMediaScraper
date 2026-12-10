@@ -56,6 +56,7 @@ fun RepliesScreen(
     initialPost: Post?,
     onBack: () -> Unit,
     onShowReplies: (Post) -> Unit,
+    onOpenMedia: (Post, Int) -> Unit,
 ) {
     val context = LocalContext.current
     val scraper = remember { XWebScraper(context.applicationContext) }
@@ -110,7 +111,7 @@ fun RepliesScreen(
                 onRelease = { it.destroy() },
             )
             LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                focal?.let { item(key = "focal") { PostCard(it, onShowReplies = null) } }
+                focal?.let { item(key = "focal") { PostCard(it, onShowReplies = null, onOpenMedia = onOpenMedia) } }
                 items(replies, key = { it.id }) { reply ->
                     val nested = reply.replyToId != null && reply.replyToId != tweetId
                     PostCard(
@@ -118,6 +119,7 @@ fun RepliesScreen(
                         modifier = if (nested) Modifier.padding(start = 28.dp) else Modifier,
                         showReplyTo = nested,
                         onShowReplies = onShowReplies,
+                        onOpenMedia = onOpenMedia,
                     )
                 }
                 item(key = "footer") {
