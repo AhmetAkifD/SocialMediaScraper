@@ -263,12 +263,18 @@ class XWebScraper(private val context: Context) {
         const val TARGET_OLDER = 40
         const val SWIPES_PER_STEP = 3
 
-        /** Konuşmanın altındaki "daha fazla yanıt / olası spam" düğmelerine basar. */
+        /**
+         * Konuşmanın altındaki "daha fazla yanıt / olası spam" düğmelerine basar. Yeni x.com
+         * (Aralık 2026) bunları `data-testid` olmadan düz `<button>` olarak çiziyor; seçici bu
+         * yüzden sayfa yapısına değil düğme metnine bakar. Kısa metin şartı, düğmeyi içeren büyük
+         * kapsayıcıların yanlışlıkla tıklanmasını önler.
+         */
         const val SHOW_MORE_REPLIES_JS = """
             (function () {
               var pattern = /(more replies|additional replies|probable spam|daha fazla yanıt|diğer yanıt|ek yanıt|olası spam)/i;
-              document.querySelectorAll('[data-testid="cellInnerDiv"] [role="button"]').forEach(function (el) {
-                if (pattern.test(el.textContent || '')) el.click();
+              document.querySelectorAll('button, [role="button"]').forEach(function (el) {
+                var text = (el.textContent || '').trim();
+                if (text.length < 60 && pattern.test(text)) el.click();
               });
             })();
         """

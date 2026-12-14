@@ -33,13 +33,18 @@ class ParsedConversation(
  * X'in GraphQL yanıtlarını ayrıştırır.
  *
  * Oturum açılmadan istenen profil sayfası sunucu tarafında render edilir ve yanıtlar
- * `kind:"Result.Ok",value:"<JSON>"` biçiminde JavaScript string'i olarak gömülüdür.
+ * `value:"<JSON>"` biçiminde JavaScript string'i olarak gömülüdür.
  * Oturum açılmış tarayıcıdan yakalanan yanıtlar ise düz JSON'dur; ikisi de
  * [parsePayloads] ile okunur. Böylece kırılgan HTML seçicilerine ihtiyaç kalmaz.
  */
 object TwitterParser {
 
-    private const val RESULT_MARKER = "kind:\"Result.Ok\",value:\""
+    /**
+     * Gömülü yanıtın başı: `value:"{\"...`. Önündeki sonuç etiketi bilerek aranmaz; X onu
+     * haber vermeden değiştiriyor (`kind:"Result.Ok"` Aralık 2026'da `kind:0` oldu).
+     */
+    private const val RESULT_PREFIX = "value:\""
+    private const val RESULT_MARKER = RESULT_PREFIX + "{\\\""
     private val LEADING_MENTIONS = Regex("""^(@\w+\s+)+""")
     private val SKIPPED_ENTRY_PREFIXES = listOf("promoted", "tweetdetailrelatedtweets", "who-to-follow", "cursor-")
 
@@ -136,7 +141,7 @@ object TwitterParser {
         val result = mutableListOf<JSONObject>()
         var index = html.indexOf(RESULT_MARKER)
         while (index >= 0) {
-            val start = index + RESULT_MARKER.length
+            val start = index + RESULT_PREFIX.length
             val decoded = decodeJsString(html, start)
             if (decoded != null) {
                 runCatching { JSONObject(decoded.first) }.getOrNull()?.let(result::add)
@@ -312,8 +317,10 @@ object TwitterParser {
 
         val text = tweetText(tweet, stripTrailingLink = media.isNotEmpty() || quoted != null)
         val createdAt = tweetTime(tweet, id)
+        // Eski biçim: legacy.in_reply_to_*; yeni biçim (Aralık 2026): reply_to_results / reply_to_user_results.
         val replyToId = legacy?.optStringOrNull("in_reply_to_status_id_str")
             ?: details?.optStringOrNull("in_reply_to_status_id_str")
+            ?: tweet.optJSONObject("reply_to_results")?.optStringOrNull("rest_id")
         val replyTo = legacy?.optStringOrNull("in_reply_to_screen_name")
             ?: details?.optStringOrNull("in_reply_to_screen_name")
             ?: tweet.optStringOrNull("in_reply_to_screen_name")

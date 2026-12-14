@@ -116,6 +116,36 @@ class TwitterParserTest {
         assertEquals("3", conversation.replies[1].replyToId)
     }
 
+    /** Aralık 2026 biçimi: entry_id, details.full_text ve reply_to_results / reply_to_user_results. */
+    @Test
+    fun parsesNewConversationFormat() {
+        fun tweet(id: String, handle: String, text: String, ms: Long, replyToId: String? = null, replyToHandle: String? = null) =
+            """{"__typename":"Tweet","rest_id":"$id","core":{"user_results":{"result":{"__typename":"User","core":{"name":"$handle","screen_name":"$handle"}}}},""" +
+                """"details":{"created_at_ms":$ms,"full_text":"$text"},"legacy":{"lang":"tr"}""" +
+                (replyToId?.let {
+                    ""","reply_to_results":{"__typename":"TweetResults","rest_id":"$it"},""" +
+                        """"reply_to_user_results":{"rest_id":"1","result":{"__typename":"User","core":{"screen_name":"$replyToHandle"}}}"""
+                } ?: "") + "}"
+        fun item(t: String) = """{"item":{"content":{"tweet_results":{"result":$t}}}}"""
+        val focal = tweet("10", "Ornek", "gönderi", 1_000)
+        val reply = tweet("11", "okur", "@Ornek güzel", 2_000, "10", "Ornek")
+        val nested = tweet("12", "Ornek", "@okur sağol", 3_000, "11", "okur")
+        val json = JSONObject(
+            """{"data":{"threaded_conversation_with_injections_v2":{"instructions":[{"__typename":"TimelineAddEntries","entries":[""" +
+                """{"entry_id":"tweet-10","content":{"content":{"tweet_results":{"result":$focal}}}},""" +
+                """{"entry_id":"conversationthread-11","content":{"items":[${item(reply)},${item(nested)}]}},""" +
+                """{"entry_id":"cursor-bottom-1","content":{"cursor_type":"Bottom","value":"x"}}""" +
+                "]}]}}}",
+        )
+        val conversation = TwitterParser.parseConversation(listOf(json), "10")
+        assertEquals("10", conversation.focal?.id)
+        assertEquals(listOf("11", "12"), conversation.replies.map { it.id })
+        assertEquals("güzel", conversation.replies[0].text)
+        assertEquals("10", conversation.replies[0].replyToId)
+        assertEquals("11", conversation.replies[1].replyToId)
+        assertEquals("okur", conversation.replies[1].replyTo)
+    }
+
     @Test
     fun detectsLayoutChange() {
         val noTimeline = JSONObject("""{"data":{"user_result_by_screen_name":{"result":{"__typename":"User","core":{"name":"A","screen_name":"A"}}}}}""")
@@ -128,6 +158,17 @@ class TwitterParserTest {
         val page2 = TwitterParser.parsePayloads(listOf(unknownTweets), "A", ownOnly = false)
         assertEquals(ScrapeErrors.LAYOUT_CHANGED, ScrapeErrors.check(page2, "A")?.message)
         assertTrue(!TwitterParser.hasEmbeddedData("<html>bambaşka bir sayfa</html>"))
+    }
+
+    /** Sonuç etiketi ne olursa olsun (eski "Result.Ok", yeni 0) gömülü JSON okunmalı. */
+    @Test
+    fun readsPayloadsRegardlessOfResultTag() {
+        val json = jsEscape("""{"data":{"user_result_by_screen_name":{"result":{"__typename":"User","core":{"name":"A","screen_name":"a"}}}}}""")
+        for (kind in listOf("\"Result.Ok\"", "0", "\"YeniEtiket\"")) {
+            val html = "x={kind:$kind,value:\"$json\"},y={value:\"düz metin\"}"
+            assertTrue(TwitterParser.hasEmbeddedData(html))
+            assertEquals(kind, "a", TwitterParser.parse(html, "a").profile?.handle)
+        }
     }
 
     @Test

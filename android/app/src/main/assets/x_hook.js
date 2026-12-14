@@ -46,15 +46,31 @@
     return send.apply(this, arguments);
   };
 
-  // Sunucu tarafında render edilen sayfalarda ilk veriler satır içi betiklerle gelir
-  // ve betikler çalıştıktan sonra kendilerini siler; eklendikleri anda yakalanır.
+  // Sunucu tarafında render edilen sayfalarda ilk veriler satır içi betiklerle gelir.
+  // Sayfa akış hâlinde (stream) geldiği için büyük bir betik DOM'a eklendiği anda henüz
+  // yarımdır; metni ancak betik tamamlanınca okunur. Betikler çalıştıktan sonra kendilerini
+  // sildiği için silinme anında, silinmeyenler de sayfa yüklenince gönderilir.
+  var pending = [];
+  function flush(node) {
+    var i = pending.indexOf(node);
+    if (i < 0) return;
+    pending.splice(i, 1);
+    var text = node.textContent || '';
+    if (text.indexOf('value:"{\\"') >= 0) {
+      try { bridge.onEmbedded(text); } catch (e) {}
+    }
+  }
   new MutationObserver(function (mutations) {
     mutations.forEach(function (m) {
       m.addedNodes.forEach(function (node) {
-        if (node.tagName === 'SCRIPT' && node.textContent && node.textContent.indexOf('Result.Ok') >= 0) {
-          try { bridge.onEmbedded(node.textContent); } catch (e) {}
-        }
+        if (node.tagName === 'SCRIPT' && !node.src) pending.push(node);
+      });
+      m.removedNodes.forEach(function (node) {
+        if (node.tagName === 'SCRIPT') flush(node);
       });
     });
   }).observe(document, { childList: true, subtree: true });
+  function flushAll() { pending.slice().forEach(flush); }
+  document.addEventListener('DOMContentLoaded', flushAll);
+  window.addEventListener('load', flushAll);
 })();
