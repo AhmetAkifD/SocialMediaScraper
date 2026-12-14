@@ -9,7 +9,8 @@ Giriş yapmanız, API anahtarı ya da ücretli bir hizmet gerekmez.
 - Tüm hesapların gönderilerini tek akışta gösterme, hesaba göre filtreleme, aşağı çekerek yenileme
 - Metin (uzun tweet'ler dahil), fotoğraf, video/GIF önizlemesi, alıntılanan tweet, sabitlenmiş gönderi, yanıt/RT/beğeni/görüntülenme sayıları
 - Gönderiyi X'te açma, paylaşma, metni kopyalama
-- Arka planda periyodik kontrol (15 dk – 24 saat) ve yeni gönderi bildirimi
+- Arka planda periyodik kontrol (15 dk – 24 saat) ve yeni gönderi bildirimi; bildirime dokununca gönderi uygulamada açılır
+- Fotoğraf (yakınlaştırmalı) ve video için uygulama içi tam ekran görüntüleyici
 - İsteğe bağlı X girişiyle **gönderilere gelen yanıtları** görme ve bir hesabın **son 5'ten eski gönderilerini** elle yükleme
 - X sayfa yapısını değiştirirse hesabın altında "X sayfa yapısı değişmiş…" hatası
 - Gönderiler cihazda saklanır (hesap başına en fazla 500)
@@ -65,8 +66,13 @@ Gereksinimler: JDK 17 ve Android SDK (platform 36). Android Studio ile `android/
 
 ```bash
 cd android
-./gradlew assembleRelease
+./gradlew assembleRelease -Ponline   # ilk derleme: bağımlılıkları indirir
+./gradlew assembleRelease            # sonrakiler: internetsiz
 ```
+
+Gradle bu projede varsayılan olarak offline çalışır (`settings.gradle.kts`). Önbellekte olmayan bir bağımlılık
+gerektiğinde derleme "No cached version … available for offline mode" hatası verir; `-Ponline` ekleyin.
+Android Studio'dan derliyorsanız önce bu komutu bir kez çalıştırın.
 
 APK: `app/build/outputs/apk/release/app-release.apk`. Telefona kopyalayıp açarak (bilinmeyen kaynaklardan
 yüklemeye izin vererek) ya da USB hata ayıklama açıkken `adb install app-release.apk` ile kurabilirsiniz.
