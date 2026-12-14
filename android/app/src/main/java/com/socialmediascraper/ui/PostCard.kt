@@ -61,7 +61,16 @@ import com.socialmediascraper.data.Post
 import com.socialmediascraper.data.QuotedPost
 
 @Composable
-fun PostCard(post: Post, modifier: Modifier = Modifier) {
+fun PostCard(
+    post: Post,
+    modifier: Modifier = Modifier,
+    /** Yanıt etiketini ("@x kullanıcısına yanıt") göster; iç içe yanıtlar için. */
+    showReplyTo: Boolean = false,
+    /** Verilirse yanıt sayısına dokununca gönderiye gelen yanıtlar açılır. */
+    onShowReplies: ((Post) -> Unit)? = null,
+    /** Verilirse medyaya dokununca uygulama içi görüntüleyici açılır (yoksa tarayıcı). */
+    onOpenMedia: ((Post, Int) -> Unit)? = null,
+) {
     val context = LocalContext.current
     Column(
         modifier
@@ -69,13 +78,8 @@ fun PostCard(post: Post, modifier: Modifier = Modifier) {
             .clickable { openUrl(context, post.url) }
             .padding(start = 16.dp, end = 8.dp, top = 12.dp),
     ) {
-        if (post.isPinned) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = 4.dp)) {
-                Icon(Icons.Outlined.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary)
-                Spacer(Modifier.width(4.dp))
-                Text("Sabitlenmiş", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-            }
-        }
+        if (post.isPinned) ContextLabel(Icons.Outlined.PushPin, "Sabitlenmiş")
+        post.retweetedBy?.let { ContextLabel(Icons.Outlined.Repeat, "@$it yeniden paylaştı") }
         Row {
             Avatar(post.authorAvatar, post.authorName)
             Spacer(Modifier.width(12.dp))
@@ -98,22 +102,41 @@ fun PostCard(post: Post, modifier: Modifier = Modifier) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                post.replyTo?.takeIf { showReplyTo }?.let {
+                    Text(
+                        "@$it kullanıcısına yanıt",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
                 if (post.text.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(linkify(post.text, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (post.media.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    MediaGrid(post.media, onClick = { m -> openUrl(context, m.videoUrl ?: m.imageUrl.toLargeImage()) })
+                    MediaGrid(post.media, onClick = { index ->
+                        if (onOpenMedia != null) onOpenMedia(post, index)
+                        else post.media[index].let { m -> openUrl(context, m.videoUrl ?: m.imageUrl.toLargeImage()) }
+                    })
                 }
                 post.quoted?.let {
                     Spacer(Modifier.height(8.dp))
                     QuotedBox(it, onClick = { openUrl(context, it.url) })
                 }
-                PostActions(post, context)
+                PostActions(post, context, onShowReplies)
             }
         }
         HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    }
+}
+
+@Composable
+private fun ContextLabel(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = 4.dp)) {
+        Icon(icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary)
+        Spacer(Modifier.width(4.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
     }
 }
 
@@ -134,7 +157,7 @@ fun Avatar(url: String?, name: String, size: Int = 40) {
 }
 
 @Composable
-private fun MediaGrid(media: List<Media>, onClick: (Media) -> Unit) {
+private fun MediaGrid(media: List<Media>, onClick: (index: Int) -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     val items = media.take(4)
     Column(
@@ -147,11 +170,13 @@ private fun MediaGrid(media: List<Media>, onClick: (Media) -> Unit) {
         if (items.size == 1) {
             val m = items[0]
             val ratio = if (m.width > 0 && m.height > 0) (m.width.toFloat() / m.height).coerceIn(0.75f, 1.9f) else 16f / 9f
-            MediaTile(m, Modifier.fillMaxWidth().aspectRatio(ratio), onClick)
+            MediaTile(m, Modifier.fillMaxWidth().aspectRatio(ratio)) { onClick(0) }
         } else {
-            items.chunked(2).forEach { row ->
+            items.withIndex().chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    row.forEach { m -> MediaTile(m, Modifier.weight(1f).aspectRatio(if (items.size == 2) 0.9f else 1.6f), onClick) }
+                    row.forEach { (i, m) ->
+                        MediaTile(m, Modifier.weight(1f).aspectRatio(if (items.size == 2) 0.9f else 1.6f)) { onClick(i) }
+                    }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
@@ -160,8 +185,8 @@ private fun MediaGrid(media: List<Media>, onClick: (Media) -> Unit) {
 }
 
 @Composable
-private fun MediaTile(media: Media, modifier: Modifier, onClick: (Media) -> Unit) {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).clickable { onClick(media) }, contentAlignment = Alignment.Center) {
+private fun MediaTile(media: Media, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         AsyncImage(
             model = media.imageUrl.toMediumImage(),
             contentDescription = null,
@@ -214,22 +239,36 @@ private fun QuotedBox(quoted: QuotedPost, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PostActions(post: Post, context: Context) {
+private fun PostActions(post: Post, context: Context, onShowReplies: ((Post) -> Unit)?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Stat(Icons.Outlined.ChatBubbleOutline, post.replyCount)
+        Stat(
+            Icons.Outlined.ChatBubbleOutline,
+            post.replyCount,
+            onClick = onShowReplies?.let { { it(post) } },
+            description = "Yanıtları göster",
+        )
         Stat(Icons.Outlined.Repeat, post.retweetCount)
         Stat(Icons.Outlined.FavoriteBorder, post.likeCount)
         post.viewCount?.let { Stat(Icons.Outlined.BarChart, it) }
         Spacer(Modifier.weight(1f))
         SmallIconButton(Icons.Outlined.ContentCopy, "Metni kopyala") { copyText(context, post.text) }
-        SmallIconButton(Icons.Outlined.Share, "Paylaş") { share(context, post.url) }
+        SmallIconButton(Icons.Outlined.Share, "Paylaş") { sharePost(context, post.url) }
         SmallIconButton(Icons.AutoMirrored.Outlined.OpenInNew, "X'te aç") { openUrl(context, post.url) }
     }
 }
 
 @Composable
-private fun Stat(icon: ImageVector, value: Long) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 14.dp)) {
+private fun Stat(icon: ImageVector, value: Long, onClick: (() -> Unit)? = null, description: String? = null) {
+    val modifier = if (onClick != null) {
+        Modifier
+            .padding(end = 8.dp)
+            .clip(RoundedCornerShape(50))
+            .clickable(onClickLabel = description, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp)
+    } else {
+        Modifier.padding(end = 14.dp)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         Icon(icon, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.secondary)
         Spacer(Modifier.width(3.dp))
         Text(formatCount(value), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
@@ -274,7 +313,7 @@ fun openUrl(context: Context, url: String) {
     }
 }
 
-private fun share(context: Context, url: String) {
+fun sharePost(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
     context.startActivity(Intent.createChooser(intent, "Paylaş").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
